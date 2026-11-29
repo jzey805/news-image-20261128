@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Render the 28 Nov 2026 world-news summary image, 1024x1024, deterministically.
-No network, no timestamps, no randomness. Fonts: DejaVu (present on this VM).
+"""Render the 28 Nov 2026 world-news summary as a poster, 1024x1024.
+Poster layout: big header, one hero story (half the image), two stories below.
+Only 3 stories; every fact comes from the previous version of this image.
+Deterministic: no network, no timestamps, no randomness.
 Note: 28 November 2026 is a Saturday (verified with `date -d 2026-11-28`).
 """
 from PIL import Image, ImageDraw, ImageFont
-import textwrap
 
 W, H = 1024, 1024
 OUT = "/home/hatch/workspace/makefun-news-20261128/asset.png"
@@ -13,93 +14,103 @@ NAVY = (16, 32, 64)
 RED = (178, 34, 34)
 TEAL = (0, 110, 110)
 DARKBLUE = (20, 60, 110)
-AMBER = (150, 90, 0)
-LIGHT = (245, 245, 240)
-GREY = (90, 90, 90)
+AMBER = (255, 210, 90)
+WHITE = (255, 255, 255)
 DARK = (30, 30, 30)
+GREY = (80, 80, 80)
+PALE = (220, 240, 240)
 
 def font(name, size):
-    p = f"/usr/share/fonts/truetype/dejavu/{name}"
-    return ImageFont.truetype(p, size)
+    return ImageFont.truetype(f"/usr/share/fonts/truetype/dejavu/{name}", size)
 
-F_TITLE = font("DejaVuSerif-Bold.ttf", 64)
-F_DATE = font("DejaVuSans-Bold.ttf", 28)
-F_KICK = font("DejaVuSans-Bold.ttf", 20)
-F_HEAD = font("DejaVuSans-Bold.ttf", 30)
-F_BODY = font("DejaVuSans.ttf", 22)
-F_SMALL = font("DejaVuSans.ttf", 20)
-F_FOOT = font("DejaVuSans-Bold.ttf", 20)
+F_SERIF = lambda s: font("DejaVuSerif-Bold.ttf", s)
+F_SANS = lambda s: font("DejaVuSans-Bold.ttf", s)
+F_BODY = lambda s: font("DejaVuSans.ttf", s)
 
-img = Image.new("RGB", (W, H), (255, 255, 255))
+img = Image.new("RGB", (W, H), WHITE)
 d = ImageDraw.Draw(img)
 
-# outer border
-d.rectangle([0, 0, W-1, H-1], outline=NAVY, width=6)
+def wrap(text, fnt, max_w):
+    """Greedy word wrap by measured pixel width; asserts every line fits."""
+    lines, cur = [], ""
+    for word in text.split():
+        trial = (cur + " " + word).strip()
+        if d.textlength(trial, font=fnt) <= max_w:
+            cur = trial
+        else:
+            if cur:
+                lines.append(cur)
+            cur = word
+    if cur:
+        lines.append(cur)
+    for line in lines:
+        assert d.textlength(line, font=fnt) <= max_w, f"overflow: {line!r}"
+    return lines
 
-# header
-d.rectangle([6, 6, W-6, 148], fill=NAVY)
-d.text((32, 22), "WORLD NEWS", font=F_TITLE, fill=(255, 255, 255))
-d.text((32, 96), "SATURDAY  28  NOVEMBER  2026", font=F_DATE, fill=(255, 210, 90))
-d.rectangle([6, 148, W-6, 156], fill=RED)
+def draw_lines(x, y, lines, fnt, fill, spacing=8):
+    for line in lines:
+        d.text((x, y), line, font=fnt, fill=fill)
+        y += fnt.size + spacing
+    return y
 
-# panels: 2x2 grid
-panels = [
-    # x, y, colour, kicker, headline, body, icon
-    (24, 176, TEAL, "TAIWAN  •  VOTES TODAY",
-     "Taiwan votes in\n22 local races",
-     "19.6m voters decide\nmayors, county chiefs.\nChina sends 33 jets,\n8 warships nearby.", "vote"),
-    (524, 176, AMBER, "AFGHANISTAN  •  KUNAR",
-     "School blast kills\n10 in Kunar",
-     "110 wounded, most\nof them children.\nBlast at a mining-\nexplosives depot.", "school"),
-    (24, 556, DARKBLUE, "RUSSIA  •  UKRAINE",
-     "Russia says it downed\n1,246 drones",
-     "A record claim, in one\nnight; 400+ were headed\nfor Moscow, it says.\nUkraine: 162 launched.", "drone"),
-    (524, 556, RED, "AUSTRALIA  •  VICTORIA",
-     "Conservatives win\nVictoria landslide",
-     "Ends 12 years of\nLabor government.\nJess Wilson to become\npremier.", "ballot"),
-]
+# ---- outer border ----
+d.rectangle([0, 0, W - 1, H - 1], outline=NAVY, width=6)
 
-for x, y, col, kicker, head, body, icon in panels:
-    w, h = 476, 360
-    # card
-    d.rectangle([x, y, x+w, y+h], outline=(200, 200, 200), width=2, fill=(255, 255, 255))
-    d.rectangle([x, y, x+w, y+44], fill=col)
-    d.text((x+16, y+10), kicker, font=F_KICK, fill=(255, 255, 255))
+# ---- header: WORLD NEWS + date, large ----
+d.rectangle([6, 6, W - 6, 150], fill=NAVY)
+d.text((32, 16), "WORLD NEWS", font=F_SERIF(76), fill=WHITE)
+d.text((32, 102), "SATURDAY  28  NOVEMBER  2026", font=F_SANS(30), fill=AMBER)
+d.rectangle([6, 150, W - 6, 158], fill=RED)
+
+# ---- HERO: Taiwan votes (about half the image) ----
+hx, hy, hw, hh = 24, 172, 976, 424
+d.rectangle([hx, hy, hx + hw, hy + hh], fill=TEAL)
+d.rectangle([hx, hy, hx + hw, hy + hh], outline=NAVY, width=2)
+d.text((hx + 28, hy + 20), "TAIWAN  •  VOTES TODAY", font=F_SANS(26), fill=AMBER)
+# big "22" in a white ring, right side
+cx, cy, r = 856, 340, 96
+d.ellipse([cx - r, cy - r, cx + r, cy + r], outline=WHITE, width=7)
+num = "22"
+nw = d.textlength(num, font=F_SANS(104))
+d.text((cx - nw / 2, cy - 68), num, font=F_SANS(104), fill=WHITE)
+lab = "LOCAL RACES"
+lw = d.textlength(lab, font=F_SANS(18))
+d.text((cx - lw / 2, cy + 36), lab, font=F_SANS(18), fill=WHITE)
+# hero headline, huge, left side (max width 600 so it never hits the ring)
+head = wrap("Taiwan votes in 22 local races", F_SANS(62), 600)
+draw_lines(hx + 28, hy + 66, head, F_SANS(62), WHITE, spacing=6)
+# hero body, two short lines
+body = wrap("19.6m voters decide mayors and county chiefs. "
+            "Nuclear referendum today. China sends 33 warplanes, 8 warships nearby.",
+            F_BODY(26), 920)
+draw_lines(hx + 28, hy + 300, body, F_BODY(26), PALE, spacing=8)
+
+# ---- lower panels ----
+def lower_panel(x, y, col, kicker, headline, big_num, big_label, body_text):
+    w, h = 476, 380
+    d.rectangle([x, y, x + w, y + h], outline=(200, 200, 200), width=2, fill=WHITE)
+    d.rectangle([x, y, x + w, y + 48], fill=col)
+    d.text((x + 18, y + 11), kicker, font=F_SANS(22), fill=WHITE)
     # headline
-    d.multiline_text((x+16, y+58), head, font=F_HEAD, fill=DARK, spacing=4)
-    # body
-    d.multiline_text((x+16, y+168), body, font=F_BODY, fill=(50, 50, 50), spacing=6)
-    # small icon drawing bottom-right
-    ix, iy = x+w-110, y+h-92
-    if icon == "ballot":
-        d.rectangle([ix, iy+28, ix+84, iy+84], outline=col, width=4)
-        d.rectangle([ix+22, iy+14, ix+62, iy+30], fill=col)
-        d.text((ix+28, iy+44), "✓", font=font("DejaVuSans-Bold.ttf", 28), fill=col)
-    elif icon == "vote":
-        d.ellipse([ix, iy+8, ix+84, iy+92], outline=col, width=5)
-        d.text((ix+14, iy+28), "22", font=font("DejaVuSans-Bold.ttf", 30), fill=col)
-    elif icon == "ship":
-        d.rectangle([ix, iy+48, ix+88, iy+72], fill=col)
-        d.rectangle([ix+20, iy+24, ix+48, iy+48], fill=col)
-        d.ellipse([ix+58, iy+2, ix+78, iy+22], fill=(230, 120, 0))
-        d.ellipse([ix+68, iy+12, ix+88, iy+32], fill=(230, 120, 0))
-    elif icon == "school":
-        d.polygon([(ix+44, iy+8), (ix+88, iy+40), (ix, iy+40)], fill=col)
-        d.rectangle([ix+12, iy+40, ix+76, iy+84], outline=col, width=4)
-        d.rectangle([ix+36, iy+58, ix+52, iy+84], fill=col)
-    elif icon == "drone":
-        d.rectangle([ix+8, iy+40, ix+80, iy+56], fill=col)
-        d.ellipse([ix, iy+8, ix+28, iy+36], outline=col, width=4)
-        d.ellipse([ix+60, iy+8, ix+88, iy+36], outline=col, width=4)
-        d.ellipse([ix, iy+56, ix+28, iy+84], outline=col, width=4)
-        d.ellipse([ix+60, iy+56, ix+88, iy+84], outline=col, width=4)
+    hl = wrap(headline, F_SANS(40), w - 36)
+    y2 = draw_lines(x + 18, y + 64, hl, F_SANS(40), DARK, spacing=4)
+    # big number + label
+    d.text((x + 18, y2 + 8), big_num, font=F_SANS(92), fill=col)
+    lab = wrap(big_label, F_SANS(22), w - 36)
+    y3 = draw_lines(x + 18, y2 + 112, lab, F_SANS(22), col, spacing=4)
+    # one short body line
+    bl = wrap(body_text, F_BODY(22), w - 36)
+    draw_lines(x + 18, y3 + 6, bl, F_BODY(22), GREY, spacing=6)
 
-# footer
-d.rectangle([6, 936, W-6, H-6], fill=LIGHT)
-d.rectangle([6, 936, W-6, 942], fill=NAVY)
-d.text((24, 946), "ALSO TODAY:", font=F_FOOT, fill=NAVY)
-d.text((24, 970), "Spain votes Sunday in a snap election; polls put the conservative PP ahead.", font=font("DejaVuSans.ttf", 18), fill=DARK)
-d.text((24, 992), "US Thanksgiving storm leaves 400,000+ without power; Pennsylvania worst hit.", font=font("DejaVuSans.ttf", 18), fill=DARK)
+lower_panel(24, 620, RED, "AFGHANISTAN  •  KUNAR",
+            "School blast kills 10", "110",
+            "WOUNDED, MOST OF THEM CHILDREN",
+            "Blast at a mining-explosives depot beside a school.")
+
+lower_panel(524, 620, DARKBLUE, "AUSTRALIA  •  VICTORIA",
+            "Conservatives win Victoria landslide", "12",
+            "YEARS OF LABOR GOVERNMENT END",
+            "Jess Wilson to become premier.")
 
 img.save(OUT, format="PNG", optimize=True)
 print(f"wrote {OUT} {img.size}")
